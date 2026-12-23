@@ -1,0 +1,63 @@
+// swift-tools-version: 6.4
+
+import PackageDescription
+
+let package = Package(
+    name: "shared",
+    platforms: [
+        .macOS(.v27),
+        .iOS(.v27),
+        .tvOS(.v27),
+        .watchOS(.v27),
+        .visionOS(.v27),
+    ],
+    products: [
+        .library(name: "Shared", targets: ["Shared"])
+    ],
+    traits: [
+        .trait(name: "Observer", description: "Changes are observed through observer instead of Swift's Observation, as Embedded needs")
+    ],
+    dependencies: [
+        .package(url: "https://github.com/rule-codes/lock", branch: "main"),
+        .package(
+            url: "https://github.com/rule-codes/observer",
+            branch: "main",
+            traits: [.trait(name: "SwiftSyntax", condition: .when(traits: ["Observer"]))]
+        ),
+        .package(url: "https://github.com/rule-codes/optic", branch: "main"),
+    ],
+    targets: [
+        .target(
+            name: "Shared",
+            dependencies: [
+                .product(name: "Lock", package: "lock"),
+                .product(name: "Observer", package: "observer", condition: .when(traits: ["Observer"])),
+                .product(name: "Optic", package: "optic"),
+            ]
+        ),
+        .testTarget(
+            name: "Shared Tests",
+            dependencies: [
+                .target(name: "Shared"),
+                .product(name: "Lock", package: "lock"),
+                .product(name: "Observer", package: "observer", condition: .when(traits: ["Observer"])),
+                .product(name: "Optic", package: "optic"),
+            ]
+        ),
+    ],
+    swiftLanguageModes: [.v6]
+)
+
+for target in package.targets where ![.system, .binary, .plugin, .macro].contains(target.type) {
+    target.swiftSettings =
+        (target.swiftSettings ?? []) + [
+            .strictMemorySafety(),
+            .enableUpcomingFeature("ExistentialAny"),
+            .enableUpcomingFeature("InternalImportsByDefault"),
+            .enableUpcomingFeature("MemberImportVisibility"),
+            .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            .enableUpcomingFeature("InferIsolatedConformances"),
+            .enableExperimentalFeature("Lifetimes"),
+            .treatAllWarnings(as: .error),
+        ]
+}
