@@ -4,7 +4,12 @@ public import Optic
 public struct Shared<Value: Swift.Sendable>: Swift.Sendable {
     public let reader: Reader
 
-    let access: Access
+    package let access: Access
+
+    package init(reader: Reader, access: Access) {
+        self.reader = reader
+        self.access = access
+    }
 }
 
 extension Shared {

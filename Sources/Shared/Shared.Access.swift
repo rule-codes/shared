@@ -1,8 +1,12 @@
 import Optic
 
 extension Shared {
-    struct Access: Swift.Sendable {
-        let run: @Sendable (_ body: (inout Value) -> Bool) -> Void
+    package struct Access: Swift.Sendable {
+        package let run: @Sendable (_ body: (inout Value) -> Bool) -> Void
+
+        package init(run: @escaping @Sendable (_ body: (inout Value) -> Bool) -> Void) {
+            self.run = run
+        }
     }
 }
 

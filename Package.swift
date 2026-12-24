@@ -12,10 +12,12 @@ let package = Package(
         .visionOS(.v27),
     ],
     products: [
-        .library(name: "Shared", targets: ["Shared"])
+        .library(name: "Shared", targets: ["Shared"]),
+        .library(name: "Shared Source", targets: ["Shared Source"]),
     ],
     traits: [
-        .trait(name: "Observer", description: "Changes are observed through observer instead of Swift's Observation, as Embedded needs")
+        .trait(name: "Observer", description: "Changes are observed through observer instead of Swift's Observation, as Embedded needs"),
+        .trait(name: "Source", description: "Shared Source: a value that is loaded from a source, follows it and is saved back"),
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/lock", branch: "main"),
@@ -33,6 +35,22 @@ let package = Package(
                 .product(name: "Lock", package: "lock"),
                 .product(name: "Observer", package: "observer", condition: .when(traits: ["Observer"])),
                 .product(name: "Optic", package: "optic"),
+            ]
+        ),
+        .target(
+            name: "Shared Source",
+            dependencies: [
+                .target(name: "Shared"),
+                .product(name: "Lock", package: "lock", condition: .when(traits: ["Source"])),
+            ]
+        ),
+        .testTarget(
+            name: "Shared Source Tests",
+            dependencies: [
+                .target(name: "Shared"),
+                .target(name: "Shared Source"),
+                .product(name: "Lock", package: "lock"),
+                .product(name: "Observer", package: "observer", condition: .when(traits: ["Observer"])),
             ]
         ),
         .testTarget(

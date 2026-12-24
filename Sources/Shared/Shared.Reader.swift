@@ -5,7 +5,7 @@ extension Shared {
 
         private let read: @Sendable () -> Value
 
-        init(identity: ObjectIdentifier, read: @escaping @Sendable () -> Value) {
+        package init(identity: ObjectIdentifier, read: @escaping @Sendable () -> Value) {
             self.identity = identity
             self.read = read
         }
