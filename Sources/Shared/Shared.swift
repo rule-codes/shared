@@ -18,7 +18,7 @@ extension Shared {
         let storage = Storage(value)
         self.init(
             reader: Reader(identity: ObjectIdentifier(storage)) { storage.value },
-            access: Access { body in storage.mutate(body) }
+            access: Access { reaches, body in storage.mutate(reaches: reaches, body: body) }
         )
     }
 }

@@ -15,7 +15,7 @@
         public var shared: Shared<Value> {
             Shared(
                 reader: reader.reader,
-                access: Shared<Value>.Access { [live] body in live.change(body) }
+                access: Shared<Value>.Access { [live] reaches, body in live.change(reaches: reaches, body: body) }
             )
         }
 

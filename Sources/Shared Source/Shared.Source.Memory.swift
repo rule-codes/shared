@@ -18,7 +18,7 @@
         private struct State: Swift.Sendable {
             var value: Value?
 
-            var listeners: [UInt64: AsyncStream<Void>.Continuation] = [:]
+            var listeners: [UInt64: @Sendable () -> Void] = [:]
 
             var next: UInt64 = 0
         }
@@ -33,30 +33,31 @@
                 state.value = value
                 return Array(state.listeners.values)
             }
-            for listener in listeners { listener.yield() }
+            for changed in listeners { changed() }
         }
 
         public var writable: Shared<Value>.Source<Never>.Writable {
             Shared<Value>.Source<Never>.Writable(
                 Shared<Value>.Source<Never>(
                     id: ObjectIdentifier(self),
-                    load: { self.value },
+                    read: { self.value },
                     follow: { changed in await self.follow(changed) }
                 ),
                 save: { self.set($0) }
             )
         }
 
-        private func follow(_ changed: @Sendable () -> Void) async {
-            let (changes, listener) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        private func follow(_ changed: @escaping @Sendable () -> Void) async {
             let id = state.withLock { state in
                 defer { state.next += 1 }
-                state.listeners[state.next] = listener
+                state.listeners[state.next] = changed
                 return state.next
             }
             defer { state.withLock { $0.listeners[id] = nil } }
-            listener.yield()
-            for await _ in changes { changed() }
+            changed()
+            let (cancellation, end) = AsyncStream<Never>.makeStream()
+            defer { end.finish() }
+            for await _ in cancellation {}
         }
     }
 #endif

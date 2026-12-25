@@ -40,6 +40,44 @@
         }
 
         @Test
+        func `A source that answers at once is read when it is opened and before changed returns`() async throws {
+            // SAFETY: the source reads in synchronous code on any thread, so an actor cannot hold what it answers; the
+            // lock is held only to copy or to set it.
+            let stored = Lock<Result<Int?, Refused>>(.success(3))
+            let (follows, follow) = AsyncStream<Following>.makeStream()
+            let source = Shared<Int>.Source<Refused>(
+                id: "A source that answers at once",
+                read: { () throws(Refused) -> Int? in try stored.withLock { $0 }.get() },
+                follow: { changed async throws(Refused) in
+                    let (failures, failure) = AsyncStream<Refused>.makeStream()
+                    follow.yield(Following(changed: changed, failure: failure))
+                    for await refused in failures { throw refused }
+                }
+            )
+            let reader = source.open(default: 0)
+            #expect(reader.value == 3)
+            var started = follows.makeAsyncIterator()
+            let following = try #require(await started.next())
+
+            stored.withLock { $0 = .success(4) }
+            following.changed()
+            #expect(reader.value == 4)
+
+            stored.withLock { $0 = .failure(Refused()) }
+            following.changed()
+            guard case .load(Refused()) = reader.status.value.error else {
+                Issue.record("the error of the read is not told")
+                return
+            }
+            #expect(reader.value == 4)
+
+            stored.withLock { $0 = .success(5) }
+            following.changed()
+            #expect(reader.value == 5)
+            #expect(reader.status.value.error == nil)
+        }
+
+        @Test
         func `A source that cannot save gives a reader that follows it`() async {
             let source = Stepped()
             var loads = source.loads.makeAsyncIterator()

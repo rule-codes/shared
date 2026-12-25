@@ -22,7 +22,7 @@
             } onChange: {
                 change.finish()
             }
-            if met { return }
+            if met || condition() { return }
             for await _ in changes {}
         }
     }

@@ -31,6 +31,18 @@
         }
 
         @Test
+        func `A source in memory is there at once, when it is opened and when it is set`() {
+            let memory = Shared<Int>.Source<Never>.Memory(42)
+            let holder = memory.writable.open(default: 0)
+            #expect(holder.value == 42)
+            #expect(!holder.status.value.loading)
+            memory.set(7)
+            #expect(holder.value == 7)
+            memory.set(nil)
+            #expect(holder.value == 0)
+        }
+
+        @Test
         func `Two sources in memory are two values`() async {
             let first = Shared<Int>.Source<Never>.Memory(1).writable.open(default: 0)
             let second = Shared<Int>.Source<Never>.Memory(2).writable.open(default: 0)

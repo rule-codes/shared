@@ -11,8 +11,11 @@
             Observer.Tracking.access(registrar, .init(0))
         }
 
-        func changed() {
+        func willChange() {
             registrar.willSet(.init(0))
+        }
+
+        func didChange(readEarly _: Bool) {
             registrar.didSet(.init(0))
         }
     }
@@ -36,8 +39,15 @@
             registrar.access(subject, keyPath: \.value)
         }
 
-        func changed() {
-            registrar.withMutation(of: subject, keyPath: \.value) {}
+        func willChange() {
+            registrar.willSet(subject, keyPath: \.value)
+        }
+
+        func didChange(readEarly: Bool) {
+            registrar.didSet(subject, keyPath: \.value)
+            guard readEarly else { return }
+            willChange()
+            registrar.didSet(subject, keyPath: \.value)
         }
     }
 #endif

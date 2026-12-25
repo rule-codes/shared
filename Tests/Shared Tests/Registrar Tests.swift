@@ -16,6 +16,14 @@ import Testing
     }
 #endif
 
+private func told(before: Int, after: Int) -> Int {
+    #if Observer
+        after
+    #else
+        before
+    #endif
+}
+
 @Suite
 struct `Registrar Tests` {
     final class Seen: Sendable {
@@ -29,7 +37,7 @@ struct `Registrar Tests` {
     }
 
     @Test
-    func `One change tells an observer once, and it can read the new value at once`() {
+    func `One change tells an observer once, before it under Observation and after it under Observer`() {
         let shared = Shared(1)
         let seen = Seen()
         track {
@@ -38,8 +46,43 @@ struct `Registrar Tests` {
             seen.add(shared.value)
         }
         shared.mutate { $0 = 2 }
-        #expect(seen.all == [2])
+        #expect(seen.all == [told(before: 1, after: 2)])
+        #expect(shared.value == 2)
         shared.mutate { $0 = 3 }
+        #expect(seen.all == [told(before: 1, after: 2)])
+    }
+
+    @Test
+    func `A change of a part is told before it is made`() {
+        let shared = Shared<Int?>(1)
+        let seen = Seen()
+        track {
+            _ = shared.value
+        } onChange: {
+            seen.add(shared.value)
+        }
+        shared.present().mutate { $0 = 5 }
+        #expect(seen.all == [told(before: 1, after: 5)])
+    }
+
+    @Test
+    func `Who reads the value while it is about to change is told once it has changed`() {
+        let shared = Shared(1)
+        let seen = Seen()
+        track {
+            _ = shared.value
+        } onChange: {
+            track {
+                _ = shared.value
+            } onChange: {
+                seen.add(shared.value)
+            }
+        }
+        shared.mutate { $0 = 2 }
+        #if Observer
+            #expect(seen.all.isEmpty)
+            shared.mutate { $0 = 2 }
+        #endif
         #expect(seen.all == [2])
     }
 
