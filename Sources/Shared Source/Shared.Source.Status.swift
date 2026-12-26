@@ -11,4 +11,7 @@
             public internal(set) var error: Shared<Value>.Source<Failure>.Error?
         }
     }
+
+    extension Shared.Source.Status: Swift.Equatable where Failure: Swift.Equatable {}
+    extension Shared.Source.Status: Swift.Hashable where Failure: Swift.Hashable {}
 #endif

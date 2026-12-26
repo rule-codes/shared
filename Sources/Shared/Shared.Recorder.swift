@@ -27,3 +27,6 @@ extension Shared.Recorder {
         return true
     }
 }
+
+extension Shared.Recorder: Swift.Sendable where Value: Swift.Sendable {}
+extension Shared.Recorder: Swift.Equatable where Value: Swift.Equatable {}

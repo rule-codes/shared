@@ -9,4 +9,7 @@
             case save(Failure)
         }
     }
+
+    extension Shared.Source.Error: Swift.Equatable where Failure: Swift.Equatable {}
+    extension Shared.Source.Error: Swift.Hashable where Failure: Swift.Hashable {}
 #endif
