@@ -187,7 +187,20 @@ struct `Shared Tests` {
         let first = rows.present().element(id: 1)
         first.mutate { $0.title = "b" }
         #expect(rows.value == [Row(id: 1, title: "b")])
+        #expect(first.value == Row(id: 1, title: "b"))
         rows.mutate { $0 = nil }
         #expect(first.value == nil)
+    }
+
+    @Test
+    func `A part of a part that can be absent reaches one case and lives in the same whole`() {
+        let outcome = Shared(Result<Result<Int, Refused>, Refused>.success(.success(1)))
+        let outer = outcome.focus(case: \.success)
+        let inner = outer.focus(case: \.success)
+        #expect(inner.identity == outcome.identity)
+        inner.mutate { $0 += 1 }
+        #expect(outcome.value == .success(.success(2)))
+        outcome.mutate { $0 = .success(.failure(Refused())) }
+        #expect(inner.value == nil)
     }
 }

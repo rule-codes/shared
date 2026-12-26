@@ -78,6 +78,51 @@
         }
 
         @Test
+        func `Loading a source that reads at once reads it again, also when a second reader opens it`() async throws {
+            // SAFETY: the source reads in synchronous code on any thread, so an actor cannot hold what it answers; the
+            // lock is held only to copy or to set it.
+            let stored = Lock(1)
+            let source = Shared<Int>.Source<Never>(
+                id: "A source that is loaded again",
+                read: { () -> Int? in stored.withLock { $0 } },
+                follow: { _ in }
+            )
+            let first = source.open(default: 0)
+            let second = source.open(default: 0)
+            #expect(second.reader.identity == first.reader.identity)
+            #expect(second.value == 1)
+
+            stored.withLock { $0 = 2 }
+            await first.load()
+            #expect(second.value == 2)
+        }
+
+        @Test
+        func `A load of a value that cannot be compared tells the observers each time`() async {
+            struct Box: Sendable {
+                let number: Int
+            }
+            let source = Shared<Box>.Source<Never>(
+                id: "A source of a value that cannot be compared",
+                load: { () async -> Box? in Box(number: 1) },
+                follow: { _ in }
+            )
+            let reader = source.open(default: Box(number: 0))
+            await reader.load()
+            // SAFETY: onChange is synchronous and can run on any thread, so an actor cannot count it; the lock is held only to
+            // add to the count or to read it.
+            let told = Lock(0)
+            track {
+                _ = reader.value
+            } onChange: {
+                told.withLock { $0 += 1 }
+            }
+            await reader.load()
+            #expect(told.withLock { $0 } == 1)
+            #expect(reader.value.number == 1)
+        }
+
+        @Test
         func `A source that cannot save gives a reader that follows it`() async {
             let source = Stepped()
             var loads = source.loads.makeAsyncIterator()
