@@ -20,8 +20,10 @@
         }
 
         func forget(_ key: Key) {
-            entries.withLock { entries in
-                if let entry = entries[key], entry.member == nil { entries[key] = nil }
+            _ = entries.withLock { entries -> (any AnyObject & Sendable)? in
+                let member = entries[key]?.member
+                if member == nil { entries[key] = nil }
+                return member
             }
         }
     }

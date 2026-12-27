@@ -28,7 +28,7 @@
         }
 
         public func save() async throws(Failure) {
-            try await live.save().value.get()
+            try await Turns.finish(live.save())
         }
     }
 #endif

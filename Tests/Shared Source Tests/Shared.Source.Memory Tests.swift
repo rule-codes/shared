@@ -52,5 +52,30 @@
             #expect(first.value == 1)
             #expect(second.value == 2)
         }
+
+        @Test
+        func `A source that is opened again and again while it is held is saved to and let go`() async {
+            let memory = Shared<Int>.Source<Never>.Memory(1)
+            do {
+                let held = memory.writable.open(default: 0)
+                for _ in 0..<100_000 { _ = memory.writable.open(default: 0) }
+                held.shared.mutate { $0 = 2 }
+                await held.save()
+            }
+            #expect(memory.value == 2)
+        }
+
+        @Test
+        func `A value that is set while the source is opened is not missed`() async {
+            var missed = 0
+            for _ in 0..<5_000 {
+                let memory = Shared<Int>.Source<Never>.Memory(0)
+                async let set: Void = memory.set(1)
+                let holder = memory.writable.open(default: 0)
+                await set
+                if holder.value != 1 { missed += 1 }
+            }
+            #expect(missed == 0)
+        }
     }
 #endif

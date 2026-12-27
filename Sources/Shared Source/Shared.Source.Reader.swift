@@ -24,7 +24,7 @@
 
         public func load() async throws(Failure) {
             live.follow()
-            try await live.load().value.get()
+            try await Turns.finish(live.load())
         }
     }
 #endif

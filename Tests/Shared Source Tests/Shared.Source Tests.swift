@@ -179,13 +179,16 @@
             // SAFETY: onChange is synchronous and can run on any thread, so an actor cannot count it; the lock is held only to
             // add to the count or to read it.
             let told = Lock(0)
+            let (tellings, telling) = AsyncStream<Void>.makeStream()
             track {
                 _ = status.value
             } onChange: {
                 told.withLock { $0 += 1 }
+                telling.finish()
             }
             await loads.next()?.give(1)
             await quiet(status)
+            for await _ in tellings {}
             #expect(told.withLock { $0 } == 1)
 
             holder.shared.mutate { $0 = 2 }
@@ -429,6 +432,180 @@
             await holder.save()
             #expect(holder.value == 1000)
             #expect(memory.value == 1000)
+        }
+
+        @Test(arguments: [2, 8])
+        func `A source can be opened while its last holder goes`(tasks: Int) async {
+            let source = Shared<Int>.Source<Never>(
+                id: "A source whose last holder goes in one of \(tasks) tasks",
+                read: { () -> Int? in 1 },
+                follow: { _ in }
+            )
+            let wrong = await withTaskGroup(of: Int.self) { group in
+                for _ in 0..<tasks {
+                    group.addTask {
+                        (0..<(200_000 / tasks)).count { _ in source.open(default: 0).value != 1 }
+                    }
+                }
+                return await group.reduce(into: 0) { $0 += $1 }
+            }
+            #expect(wrong == 0)
+        }
+
+        @Test
+        func `The id of a source is let go with its last holder`() {
+            final class Token: Hashable, Sendable {
+                static func == (left: Token, right: Token) -> Bool { left === right }
+
+                func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+            }
+            weak var token: Token?
+            do {
+                let made = Token()
+                token = made
+                let reader = Shared<Int>.Source<Never>(id: made, read: { () -> Int? in 1 }, follow: { _ in }).open(default: 0)
+                #expect(reader.value == 1)
+            }
+            #expect(token == nil)
+        }
+
+        @Test
+        func `A load that still runs is cancelled when the last holder goes`() async {
+            let (starts, start) = AsyncStream<Void>.makeStream()
+            let (ends, end) = AsyncStream<Bool>.makeStream()
+            do {
+                let reader = Shared<Int>.Source<Never>(
+                    id: "A source whose load never ends by itself",
+                    load: { () async -> Int? in
+                        start.yield()
+                        for await _ in (AsyncStream<Never> { _ in }) {}
+                        end.yield(Task.isCancelled)
+                        return nil
+                    },
+                    follow: { _ in }
+                ).open(default: 0)
+                var started = starts.makeAsyncIterator()
+                await started.next()
+                #expect(reader.status.value.loading)
+            }
+            var ended = ends.makeAsyncIterator()
+            #expect(await ended.next() == true)
+        }
+
+        @Test
+        func `A source that was read when it was opened is not read again for a second holder`() {
+            // SAFETY: the source reads in synchronous code on any thread, so an actor cannot count it; the lock is held only
+            // to add to the count or to read it.
+            let reads = Lock(0)
+            let source = Shared<Int>.Source<Never>(
+                id: "A source that counts its reads",
+                read: { () -> Int? in
+                    reads.withLock { $0 += 1 }
+                    return 1
+                },
+                follow: { _ in }
+            )
+            let first = source.open(default: 0)
+            let second = source.open(default: 0)
+            #expect(first.value + second.value == 2)
+            #expect(reads.withLock { $0 } == 1)
+        }
+
+        @Test
+        func `A change elsewhere during a save arrives after the save, also from a source that answers at once`() async throws {
+            // SAFETY: the source reads in synchronous code on any thread, so an actor cannot hold what it answers; the
+            // lock is held only to copy or to set it.
+            let stored = Lock(1)
+            let (follows, follow) = AsyncStream<Following>.makeStream()
+            let (failures, failure) = AsyncStream<Refused>.makeStream()
+            let (saves, save) = AsyncStream<Call<Int, Void>>.makeStream()
+            let holder = Shared<Int>.Source<Refused>.Writable(
+                Shared<Int>.Source<Refused>(
+                    id: "A source that changes during a save",
+                    read: { () -> Int? in stored.withLock { $0 } },
+                    follow: { changed in
+                        follow.yield(Following(changed: changed, failure: failure))
+                        for await _ in failures {}
+                    }
+                ),
+                save: { value async throws(Refused) in try await Call.ask(value, save) }
+            ).open(default: 0)
+            var started = follows.makeAsyncIterator()
+            let following = try #require(await started.next())
+            var saving = saves.makeAsyncIterator()
+
+            holder.shared.mutate { $0 = 2 }
+            let running = try #require(await saving.next())
+            stored.withLock { $0 = 9 }
+            following.changed()
+            #expect(holder.value == 2)
+            running.give(())
+            await quiet(holder.status)
+            #expect(holder.value == 9)
+        }
+
+        @Test
+        func `A read that a newer one overtakes does not bring back the old value`() async throws {
+            // SAFETY: the source reads in synchronous code on any thread, so an actor cannot hold what it answers; the
+            // locks are held only to copy or to set it.
+            let stored = Lock(1)
+            let overtaking = Lock<[Following]>([])
+            let (follows, follow) = AsyncStream<Following>.makeStream()
+            let (failures, failure) = AsyncStream<Refused>.makeStream()
+            let reader = Shared<Int>.Source<Refused>(
+                id: "A source whose read is overtaken",
+                read: { () -> Int? in
+                    let value = stored.withLock { $0 }
+                    if let following = overtaking.withLock({ $0.popLast() }) {
+                        stored.withLock { $0 = 3 }
+                        following.changed()
+                    }
+                    return value
+                },
+                follow: { changed in
+                    follow.yield(Following(changed: changed, failure: failure))
+                    for await _ in failures {}
+                }
+            ).open(default: 0)
+            var started = follows.makeAsyncIterator()
+            let following = try #require(await started.next())
+
+            stored.withLock { $0 = 2 }
+            overtaking.withLock { $0 = [following] }
+            following.changed()
+            #expect(reader.value == 3)
+        }
+
+        @Test
+        func `Who loads again at the moment following fails is followed again`() async throws {
+            let source = Stepped()
+            var loads = source.loads.makeAsyncIterator()
+            var follows = source.follows.makeAsyncIterator()
+            let holder = source.writable.open(default: 0)
+            await loads.next()?.give(1)
+            await quiet(holder.status)
+            let lost = try #require(await follows.next())
+            // SAFETY: onChange is synchronous and can run on any thread, so an actor cannot hold whether it ran; the lock is
+            // held only to read and set it. Observation runs it again for a change made in it.
+            let loaded = Lock(false)
+            track {
+                _ = holder.status.value
+            } onChange: {
+                let again = loaded.withLock { loaded in
+                    defer { loaded = true }
+                    return loaded
+                }
+                if !again { Task.immediate { _ = try? await holder.load() } }
+            }
+            lost.failure.yield(Refused())
+            await loads.next()?.give(2)
+            let following = try #require(await follows.next())
+            await quiet(holder.status)
+            #expect(holder.value == 2)
+            #expect(holder.status.value.error == nil)
+            following.changed()
+            await loads.next()?.give(3)
+            await until { holder.value == 3 }
         }
     }
 #endif

@@ -18,7 +18,7 @@
 
             // SAFETY: a holder that can save joins in synchronous code on any thread, so an actor cannot keep the call; the
             // lock is held only to read or set it.
-            private let sink = Lock<(@Sendable (Value) async throws(Failure) -> Void)?>(nil)
+            private let sink = Lock<Sink>(Sink())
 
             // SAFETY: opening, asking to load and deinit are synchronous, so an actor cannot keep the task; the lock is held
             // only to start the task or to drop it.
@@ -35,6 +35,12 @@
                 loads.cancel()
                 Registry.live.forget(Self.key(source))
             }
+        }
+    }
+
+    extension Shared.Source.Live {
+        private struct Sink: Swift.Sendable {
+            var save: (@Sendable (Value) async throws(Failure) -> Void)?
         }
     }
 
@@ -58,7 +64,11 @@
             let (live, new) = Registry.live.join(key(source)) {
                 Shared<Value>.Source<Failure>.Live(source, default: initial)
             }
-            if let save { live.sink.withLock { $0 = $0 ?? save } }
+            if let save {
+                live.sink.withLock { sink in
+                    if sink.save == nil { sink.save = save }
+                }
+            }
             if source.read == nil {
                 if new {
                     live.follow()
@@ -86,7 +96,7 @@
                 return following.starts
             }
             guard let start else { return }
-            let task = task()
+            let task = task(start)
             following.withLock { following in
                 if following.active, following.starts == start { following.task = task }
             }
@@ -97,12 +107,12 @@
             }
         }
 
-        private func task() -> Task<Void, Never> {
+        private func task(_ start: UInt64) -> Task<Void, Never> {
             let work: @Sendable () async -> Void = { [weak self, source] in
                 do throws(Failure) {
                     try await source.follow { [weak self] in self?.refresh() }
                 } catch {
-                    self?.lost(error)
+                    self?.lost(error, start)
                 }
             }
             #if !hasFeature(Embedded)
@@ -111,14 +121,15 @@
             return Task { await work() }
         }
 
-        private func lost(_ failure: Failure) {
-            tell { status in
-                status.error = .follow(failure)
-                return true
-            }
+        private func lost(_ failure: Failure, _ start: UInt64) {
             following.withLock { following in
                 following.active = false
                 following.task = nil
+            }
+            tell { status in
+                let last = following.withLock { $0.starts == start }
+                if last { status.error = .follow(failure) }
+                return last
             }
         }
 
@@ -238,9 +249,9 @@
         private func write() -> Turns<Failure>.Turn {
             let turn = saves.join { () async -> Result<Void, Failure> in
                 let mark = self.mark()
-                guard mark.changes != mark.saved, let sink = self.sink.withLock({ $0 }) else { return .success(()) }
+                guard mark.changes != mark.saved, let save = self.sink.withLock({ $0.save }) else { return .success(()) }
                 do throws(Failure) {
-                    try await sink(mark.value)
+                    try await save(mark.value)
                     self.content.access.run(
                         { _ in false },
                         { content in

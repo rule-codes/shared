@@ -40,9 +40,8 @@
         }
 
         func cancel() {
-            let (running, waiting) = state.withLock { $0 }
+            let running = state.withLock { $0.running }
             running?.cancel()
-            waiting?.cancel()
         }
 
         private func end() {
@@ -50,6 +49,12 @@
                 state.running = state.waiting
                 state.waiting = nil
             }
+        }
+    }
+
+    extension Turns {
+        static func finish(_ turn: Turn) async throws(Failure) {
+            try await turn.value.get()
         }
     }
 

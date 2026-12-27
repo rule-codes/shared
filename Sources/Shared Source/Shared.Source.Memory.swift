@@ -55,9 +55,8 @@
             }
             defer { state.withLock { $0.listeners[id] = nil } }
             changed()
-            let (cancellation, end) = AsyncStream<Never>.makeStream()
-            defer { end.finish() }
-            for await _ in cancellation {}
+            var cancellation = AsyncStream<Never> { _ in }.makeAsyncIterator()
+            _ = await cancellation.next()
         }
     }
 #endif

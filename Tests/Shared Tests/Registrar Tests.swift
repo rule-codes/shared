@@ -1,4 +1,5 @@
 import Lock
+import Optic
 import Shared
 import Testing
 
@@ -120,5 +121,76 @@ struct `Registrar Tests` {
         }
         shared.present().mutate { $0 = 5 }
         #expect(seen.all.isEmpty)
+    }
+
+    struct Row: Identifiable {
+        let id: Int
+        var title: String
+    }
+
+    @Test
+    func `A change of an element that is absent tells nobody`() {
+        let rows = Shared([Row(id: 1, title: "a")])
+        let seen = Seen()
+        track {
+            _ = rows.value
+        } onChange: {
+            seen.add(0)
+        }
+        rows.element(id: 2).mutate { $0.title = "b" }
+        #expect(seen.all.isEmpty)
+        rows.element(id: 1).mutate { $0.title = "b" }
+        #expect(seen.all == [0])
+    }
+
+    @Test
+    func `Who reads a value while it is about to change is told, also when the change before it reached nothing`() {
+        let rows = Shared([Row(id: 1, title: "a")])
+        let seen = Seen()
+        track {
+            _ = rows.value
+        } onChange: {
+            track {
+                _ = rows.value
+            } onChange: {
+                seen.add(rows.value.count)
+            }
+        }
+        rows.element(id: 2).mutate { $0.title = "b" }
+        rows.mutate { $0 = [] }
+        #if Observer
+            #expect(seen.all.isEmpty)
+            rows.mutate { $0 = [] }
+        #endif
+        #expect(seen.all == [0])
+    }
+
+    @Test
+    func `A change of a part that appears just before it is changed is told`() {
+        // SAFETY: a prism is synchronous and can run on any thread, so an actor cannot count its looks; the lock is held
+        // only to add to the count.
+        let looks = Lock(0)
+        let shared = Shared(1)
+        let appearing = shared.focus(
+            Optic<Int, Int, Int, Int>.Prism.Sendable(
+                embed: { $0 },
+                extract: { whole in
+                    let look = looks.withLock { looks in
+                        looks += 1
+                        return looks
+                    }
+                    return look == 1 ? nil : whole
+                }
+            )
+        )
+        let seen = Seen()
+        track {
+            _ = shared.value
+        } onChange: {
+            seen.add(shared.value)
+        }
+        appearing.mutate { $0 = 2 }
+        #expect(shared.value == 2)
+        #expect(seen.all.count == 1)
     }
 }
