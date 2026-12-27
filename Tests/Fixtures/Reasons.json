@@ -1,0 +1,58 @@
+[
+  {
+    "place": "Sources/Shared Source/Shared.Source.Live.swift task unseen",
+    "digest": "921ba347cf104687-4c920d667ef5dfca",
+    "claim": "safe",
+    "reason": "`Task.immediate` takes every closure and runs it on the calling thread up to its first wait. `work` is handed over whole: it throws nothing, for its `do throws(Failure)` catches what the source throws and gives it to `lost`.",
+    "writer": 9999
+  },
+  {
+    "place": "Sources/Shared Source/Shared.Source.Memory.swift follow unseen",
+    "digest": "770e246e5baf1824-e63d6ee0743f95c3",
+    "claim": "safe",
+    "reason": "`AsyncStream<Never> { _ in }` takes every closure, this one does nothing, and making an iterator asks for nothing. `cancellation` is a local of this call, so only one task ever asks the iterator for a value.",
+    "writer": 9999
+  },
+  {
+    "place": "Sources/Shared Source/Turns.swift finish unseen",
+    "digest": "5942405a1b598548-e9a46e897729c38b",
+    "claim": "safe",
+    "reason": "`get()` gives the success of a Result or throws its failure, and takes every Result. The Result is the one the closure of `join` returns.",
+    "writer": 9999
+  },
+  {
+    "place": "Sources/Shared/Shared.Access.swift mutate unseen",
+    "digest": "5fda2a48a1dfd1e4-3ca1a648353d0816",
+    "claim": "safe",
+    "reason": "`get()` gives the success of a Result or throws its failure, and takes every Result; `outcome` is a local that only the closure above writes, and where it is nil nothing is called.",
+    "writer": 9999
+  },
+  {
+    "place": "Sources/Shared/Shared.Access.swift element index",
+    "digest": "2525fb69ecc087c2-636f59dd30b0ffcd",
+    "claim": "safe",
+    "reason": "`guard let index = whole.firstIndex(where:)` on the line above gives the index of an element of this same `whole`, which is held `inout` and not changed in between.",
+    "writer": 9999
+  },
+  {
+    "place": "Sources/Shared/Shared.swift mutate precondition",
+    "digest": "2f1def321e29a3cc-64667760ab8412a2",
+    "claim": "safe",
+    "reason": "`access.mutate` gives nil only where `run` never calls its body. The access of a Shared always calls it: `Storage.mutate` does so on every path, `Live.change` hands it to that, and `focus` of a lens or a key path calls it once. The accesses that may not call it are given to a Partial, whose `mutate` returns the nil.",
+    "writer": 9999
+  },
+  {
+    "place": "Sources/Shared/Shared.swift Shared.mutate unrun",
+    "digest": "4acf709857a490fa",
+    "claim": "unreachable",
+    "reason": "`access.mutate` gives nil only where `run` never calls its body, and `Storage.mutate`, `Live.change` and `focus` of a lens or a key path, which make every access of a Shared, always call it. The closure `run` cannot say so in its type, and the result has to come out of an optional.",
+    "writer": 9999
+  },
+  {
+    "place": "Sources/Shared Source/Shared.Source.Memory.swift Shared.Source.Memory.follow call",
+    "digest": "c3a0ef9f05000941",
+    "claim": "unnoticeable",
+    "reason": "It only frees memory. The listener that stays is the closure of `Live.task`, which holds the live value weakly: once following has ended, calling it does nothing.",
+    "writer": 9999
+  }
+]

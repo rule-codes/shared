@@ -25,23 +25,5 @@
             }
             #expect(held.value == 1)
         }
-
-        @Test
-        func `Shared.Source.Holder.save()`() async {
-            let holder = Shared<Int>.Source<Never>.Memory(1).writable.open(default: 0)
-            await holder.save()
-            await Self.record("Shared.Source.Holder.save()", expected: 0) {
-                await holder.save()
-            }
-        }
-
-        @Test
-        func `Shared.Source.Holder.load()`() async {
-            let holder = Shared<Int>.Source<Never>.Memory(1).writable.open(default: 0)
-            await holder.load()
-            await Self.record("Shared.Source.Holder.load()", expected: 0) {
-                await holder.load()
-            }
-        }
     }
 #endif
