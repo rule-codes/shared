@@ -144,7 +144,7 @@ struct `Registrar Tests` {
     }
 
     @Test
-    func `Who reads a value while it is about to change is told, also when the change before it reached nothing`() {
+    func `Who reads a value while it is about to change is told, also when a change before or in between reaches nothing`() {
         let rows = Shared([Row(id: 1, title: "a")])
         let seen = Seen()
         track {
@@ -155,6 +155,7 @@ struct `Registrar Tests` {
             } onChange: {
                 seen.add(rows.value.count)
             }
+            rows.element(id: 2).mutate { $0.title = "b" }
         }
         rows.element(id: 2).mutate { $0.title = "b" }
         rows.mutate { $0 = [] }

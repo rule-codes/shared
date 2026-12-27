@@ -11,11 +11,7 @@
             Observer.Tracking.access(registrar, .init(0))
         }
 
-        func willChange() {
-            registrar.willSet(.init(0))
-        }
-
-        func didChange(readEarly _: Bool) {
+        func didChange() {
             registrar.didSet(.init(0))
         }
     }

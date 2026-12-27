@@ -595,7 +595,11 @@
                     defer { loaded = true }
                     return loaded
                 }
-                if !again { Task.immediate { _ = try? await holder.load() } }
+                if !again {
+                    Task.immediate { () async in
+                        do throws(Refused) { try await holder.load() } catch {}
+                    }
+                }
             }
             lost.failure.yield(Refused())
             await loads.next()?.give(2)

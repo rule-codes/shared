@@ -18,41 +18,62 @@ extension Shared.Storage {
     private struct State: Swift.Sendable {
         var value: Value
 
-        var announced = 0
+        #if !Observer
+            var announced = 0
 
-        var readEarly = false
+            var readEarly = false
+        #endif
     }
 }
 
-extension Shared.Storage {
+#if Observer
+    extension Shared.Storage {
 
-    var value: Value {
-        registrar.access()
-        return state.withLock { state in
-            if state.announced > 0 { state.readEarly = true }
-            return state.value
+        var value: Value {
+            registrar.access()
+            return state.withLock { $0.value }
+        }
+
+        func mutate(reaches: (Value) -> Bool, body: (inout Value) -> Bool) {
+            let told = state.withLock { state in
+                let reached = reaches(state.value)
+                let changed = body(&state.value)
+                return reached || changed
+            }
+            if told { registrar.didChange() }
         }
     }
+#else
+    extension Shared.Storage {
 
-    func mutate(reaches: (Value) -> Bool, body: (inout Value) -> Bool) {
-        let announced = state.withLock { state in
-            guard reaches(state.value) else { return false }
-            state.announced += 1
-            return true
+        var value: Value {
+            registrar.access()
+            return state.withLock { state in
+                if state.announced > 0 { state.readEarly = true }
+                return state.value
+            }
         }
-        if announced { registrar.willChange() }
-        let (changed, readEarly) = state.withLock { state in
-            let changed = body(&state.value)
-            let readEarly = state.readEarly
-            if announced { state.announced -= 1 }
-            if state.announced == 0 { state.readEarly = false }
-            return (changed, readEarly)
-        }
-        if announced {
-            registrar.didChange(readEarly: changed && readEarly)
-        } else if changed {
-            registrar.willChange()
-            registrar.didChange(readEarly: false)
+
+        func mutate(reaches: (Value) -> Bool, body: (inout Value) -> Bool) {
+            let announced = state.withLock { state in
+                guard reaches(state.value) else { return false }
+                state.announced += 1
+                return true
+            }
+            if announced { registrar.willChange() }
+            let (changed, readEarly) = state.withLock { state in
+                let changed = body(&state.value)
+                let readEarly = state.readEarly
+                if announced { state.announced -= 1 }
+                if state.announced == 0 { state.readEarly = false }
+                return (changed, readEarly)
+            }
+            if announced {
+                registrar.didChange(readEarly: changed && readEarly)
+            } else if changed {
+                registrar.willChange()
+                registrar.didChange(readEarly: false)
+            }
         }
     }
-}
+#endif
