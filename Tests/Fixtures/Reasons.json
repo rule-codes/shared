@@ -8,23 +8,9 @@
   },
   {
     "place": "Sources/Shared Source/Shared.Source.Memory.swift follow unseen",
-    "digest": "770e246e5baf1824-e63d6ee0743f95c3",
+    "digest": "f5eb237387a779bb-d3657a9305498913",
     "claim": "safe",
     "reason": "`AsyncStream<Never> { _ in }` takes every closure, this one does nothing, and making an iterator asks for nothing. `cancellation` is a local of this call, so only one task ever asks the iterator for a value.",
-    "writer": 9999
-  },
-  {
-    "place": "Sources/Shared Source/Turns.swift finish unseen",
-    "digest": "5942405a1b598548-e9a46e897729c38b",
-    "claim": "safe",
-    "reason": "`get()` gives the success of a Result or throws its failure, and takes every Result. The Result is the one the closure of `join` returns.",
-    "writer": 9999
-  },
-  {
-    "place": "Sources/Shared/Shared.Access.swift mutate unseen",
-    "digest": "5fda2a48a1dfd1e4-3ca1a648353d0816",
-    "claim": "safe",
-    "reason": "`get()` gives the success of a Result or throws its failure, and takes every Result; `outcome` is a local that only the closure above writes, and where it is nil nothing is called.",
     "writer": 9999
   },
   {
